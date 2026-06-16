@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel Admin</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="admin-page">
+    <main class="admin-shell reveal">
+      <header class="admin-header">
+        <p class="eyebrow">Administración</p>
+        <h1>Panel del intercambio</h1>
+        <a href="/static/index.html">Volver al intercambio</a>
+      </header>
+
+      <section class="admin-card">
+        <label for="adminPass">Contraseña de administrador</label>
+        <input
+          id="adminPass"
+          type="password"
+          placeholder="Contraseña de administrador"
+        />
+
+        <div class="admin-actions">
+          <button id="resetBtn" class="danger-btn">Reiniciar sorteo</button>
+          <button id="runBtn" class="primary-btn">Ejecutar sorteo</button>
+          <button id="regBtn" class="secondary-btn">Ver participantes</button>
+        </div>
+
+        <div id="participantsList" class="participants-list"></div>
+        <p id="status" class="status-card" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <script>
+      const status = document.getElementById("status");
+      const participantsContainer = document.getElementById("participantsList");
+
+      function setStatus(message, type = "") {
+        status.textContent = message;
+        status.className = `status-card ${type} fade-message`;
+      }
+
+      document
+        .getElementById("resetBtn")
+        .addEventListener("click", async () => {
+          const pass = document.getElementById("adminPass").value.trim();
+          if (!pass) return alert("Escribe la contraseña de administrador.");
+
+          const response = await fetch(
+            `/admin/reset?password=${encodeURIComponent(pass)}`,
+            { method: "POST" }
+          );
+          const data = await response.json();
+
+          setStatus(data.message || data.detail, response.ok ? "success" : "error");
+          if (response.ok) participantsContainer.innerHTML = "";
+        });
+
+      document.getElementById("runBtn").addEventListener("click", async () => {
+        const pass = document.getElementById("adminPass").value.trim();
+
+        if (!pass) {
+          alert("Escribe la contraseña de administrador.");
+          return;
+        }
+
+        setStatus("Ejecutando sorteo...");
+
+        try {
+          const response = await fetch(
+            `/admin/run_sorteo?admin_password=${encodeURIComponent(pass)}`,
+            { method: "POST" }
+          );
+
+          const data = await response.json();
+          setStatus(
+            data.message || data.detail || "Sorteo actualizado.",
+            response.ok ? "success" : "error"
+          );
+        } catch (error) {
+          setStatus("Error de conexión con el servidor.", "error");
+        }
+      });
+
+      document.getElementById("regBtn").addEventListener("click", async () => {
+        const pass = document.getElementById("adminPass").value.trim();
+
+        if (!pass) {
+          alert("Escribe la contraseña de administrador.");
+          return;
+        }
+
+        try {
+          const res = await fetch(
+            `/admin/participants?password=${encodeURIComponent(pass)}`
+          );
+
+          if (!res.ok) {
+            const data = await res.json();
+            setStatus(data.detail || "Error al obtener participantes.", "error");
+            return;
+          }
+
+          const data = await res.json();
+          const list = data.participants;
+
+          if (list.length === 0) {
+            participantsContainer.innerHTML =
+              "<p class='empty-list'>No hay participantes registrados.</p>";
+            return;
+          }
+
+          let html = "<ul>";
+          for (const p of list) {
+            html += `<li><span>${p.name}</span>
+                    <button class="icon-btn danger-icon" onclick="deleteParticipant(${p.id})" aria-label="Eliminar ${p.name}">
+                    &times;
+                    </button>
+                    </li>`;
+          }
+          html += "</ul>";
+
+          participantsContainer.innerHTML = html;
+          setStatus(`${list.length} participante(s) registrados.`, "success");
+        } catch (err) {
+          console.error(err);
+          setStatus("Error al conectarse con el servidor.", "error");
+        }
+      });
+
+      async function deleteParticipant(id) {
+        const password = document.getElementById("adminPass").value;
+
+        if (!confirm("¿Seguro que deseas eliminar este participante?")) {
+          return;
+        }
+
+        try {
+          const res = await fetch(
+            `/admin/participants/${id}?password=${encodeURIComponent(
+              password
+            )}`,
+            {
+              method: "DELETE",
+            }
+          );
+
+          const data = await res.json();
+
+          if (!res.ok) {
+            setStatus(data.detail || "Error al eliminar participante.", "error");
+            return;
+          }
+
+          setStatus("Participante eliminado correctamente.", "success");
+          document.getElementById("regBtn").click();
+        } catch (err) {
+          console.error(err);
+          setStatus("Error conectando con el servidor.", "error");
+        }
+      }
+    </script>
+  </body>
+</html>

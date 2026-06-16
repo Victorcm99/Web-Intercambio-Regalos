@@ -1,0 +1,7 @@
+.venv/
+.idea/
+data/database.db
+.env
+.dockerignore
+Dockerfile
+__pycache__/
